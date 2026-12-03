@@ -1,44 +1,45 @@
-# Antaris · Milestone 2
+# Antaris · Milestone 3
 
-Satu duel di dungeon Three.js + Vite. Knight KayKit punya 4 HP dan melawan satu Skeleton Minion dengan 3 HP. Ruangan memakai lantai dan dinding KayKit. Kamera melihat arena dari atas dengan dinding belakang sejajar dengan layar.
+Satu run dungeon dengan tiga ruangan tetap di Three.js dan Vite. Knight punya 4 HP.
 
-## Main di browser
+1. **Gerbang Retak** memiliki satu skeleton dengan 3 HP. Pintu keluar di tengah.
+2. **Lorong Penjaga** memiliki penjaga yang lebih cepat dengan 4 HP. Pintu keluar di kanan.
+3. **Ruang Komandan** memiliki mini-boss dengan 5 HP dan sapuan yang lebih lebar.
 
-Pada folder yang berisi `package.json`, dengan Node.js 22.12 atau lebih baru, jalankan:
+Pintu hanya terbuka setelah penjaga ruangannya kalah. Jalan ke pintu yang ditandai untuk maju. HP Knight terbawa ke ruangan berikutnya. Run selesai setelah Komandan kalah, atau gagal bila HP Knight habis. Ulangi run untuk kembali ke Gerbang Retak dengan HP penuh.
+
+## Jalankan di browser
+
+Pakai Node.js 22.12 atau lebih baru. Di folder yang berisi `package.json`, jalankan:
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Buka alamat **Local** yang tampil di terminal. Pakai keyboard untuk memulai duel.
-
 | Kontrol | Aksi |
 | --- | --- |
-| **WASD** atau tombol panah | Gerak dan arah hadap Knight |
-| **J** | Satu tebasan |
-| **K** | Dash ke arah input gerak, atau ke arah hadap bila diam |
-| **R** atau tombol Ulang arena | Kembalikan kedua karakter ke posisi dan HP awal |
+| **WASD** atau tombol panah | Gerak dan arah hadap |
+| **Klik kiri di arena** | Tebas ke arah hadap Knight |
+| **Shift kiri** | Dash mengikuti input gerak, atau arah hadap saat diam |
+| **R** atau **Ulang run** | Ulangi dari ruang pertama |
 
-Skeleton mengejar sampai cukup dekat, lalu mengunci arah hadap dan menandai area serangannya dengan warna merah. Dash keluar dari area itu saat persiapan serangan. Knight kebal terhadap serangan selama dash dan harus menunggu bar dash terisi sebelum memakai K lagi. Setelah skeleton menyerang, gunakan jeda sebelum serangan berikutnya untuk membalas.
-
-Tiga tebasan yang kena membersihkan ruangan. Kalau HP Knight habis, layar menampilkan **Knight tumbang**. Kedua hasil bisa diulang dari tombol di arena atau dengan R.
+Baca penanda merah sebelum skeleton menyerang. Knight kebal terhadap serangan selama dash. Tunggu bar dash terisi untuk memakai dash lagi.
 
 ## Kode dan aset
 
-- `src/main.js` memuat aset, mengikat input, dan menampilkan status serta statistik.
-- `src/dungeon.js` menyusun ruangan dan pencahayaan dari benchmark awal.
-- `src/trial.js` mengatur gerak Knight, duel, dash, HP, dan reset.
-- `src/skeleton.js` mengatur kejar, persiapan serangan, hit, dan jeda skeleton.
-- `src/sword-attack.js` menyusun pose serangan. Klip idle, lari, kena hit, dan mati menggunakan animasi KayKit.
-- `public/models/` berisi Knight, skeleton, pedang, animasi, dan potongan dungeon yang dipakai.
+- `src/rooms.js` menyimpan tiga konfigurasi ruangan dan profil penjaganya.
+- `src/dungeon.js` menyusun lantai, dinding, pintu, dan pencahayaan KayKit.
+- `src/trial.js` mengatur Knight, pertarungan, pintu, perpindahan ruangan, dan reset.
+- `src/skeleton.js` menangani aksi tiap penjaga. `src/sword-attack.js` menyusun pose serangannya berdasarkan animasi KayKit.
+- `src/main.js` memuat aset, menangani input, memperbarui HUD, dan menggambar setiap frame.
 
-Model dan tekstur KayKit dibuat oleh Kay Lousberg. Lisensi asli disertakan di `licenses/`.
+Model dan tekstur KayKit dibuat oleh Kay Lousberg. Lisensi asli ada di `licenses/`.
 
-## Cek Milestone 2
+## Cek Milestone 3
 
-1. Coba gerak, tebas, dan dash. Skeleton mulai mengejar setelah input pertama.
-2. Diam di dalam penanda merah sampai serangan keluar. HP Knight berkurang 1. Coba lagi dan dash saat skeleton bersiap. HP Knight tetap.
-3. Biarkan HP Knight habis, ulang dengan R, lalu kalahkan skeleton. Kedua hasil bisa diulang tanpa refresh.
-4. Ulang arena saat penanda merah aktif. HP kembali penuh dan serangan lama dibatalkan.
-5. `npm run build` membuat build di folder `dist/`. Coba build itu dengan `npm run preview`. Buka **Performa** di panel kanan untuk melihat p95 interval frame, draw calls, dan resolusi render. **Bayangan dinamis** aktif dari awal dan bisa dimatikan di panel ini untuk membandingkan performa.
+1. Gerakkan Knight dan coba tombol Shift kiri serta klik kiri di arena.
+2. Pastikan pintu tetap tertutup selama penjaga hidup. Coba sampai ke pintu yang sudah terbuka dan periksa apakah run maju satu ruangan.
+3. Terima satu hit sebelum pindah ruangan. Periksa bahwa HP setelah pindah sama dengan HP sebelum melewati pintu.
+4. Kalahkan Komandan sampai tampilan **Run selesai** muncul. Ulangi dan biarkan Knight tumbang. Kedua hasil dapat diulang dari ruang pertama.
+5. `npm run build` menghasilkan build di `dist/`. `npm run preview` menjalankan build tersebut. Panel **Performa** menampilkan p95 interval frame, draw calls, resolusi, dan pilihan bayangan dinamis.

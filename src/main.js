@@ -3,7 +3,8 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addDungeon, addLights } from './dungeon.js';
-import { createTrial, KNIGHT_HP, TARGET_HP } from './trial.js';
+import { createTrial, KNIGHT_HP } from './trial.js';
+import { ROOMS } from './rooms.js';
 import './style.css';
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll('[id]'), (el) => [el.id, el]));
@@ -43,7 +44,8 @@ const feedback = {
   dash: 'Knight melakukan dash.',
   evaded: 'Serangan skeleton berhasil dihindari.',
   hurt: 'Knight kena. HP berkurang 1.',
-  clear: 'Ruangan bersih.',
+  'door-open': 'Pintu terbuka. Jalan ke pintu yang ditandai.',
+  clear: 'Komandan kalah. Run selesai.',
   lost: 'Knight tumbang.',
 };
 const intentLabels = {
@@ -55,19 +57,25 @@ const intentLabels = {
   stagger: 'Terpukul',
   dead: 'Tumbang',
 };
-const targetSegments = Array.from(ui['hp-segments'].children);
-const knightSegments = Array.from(ui['knight-segments'].children);
-
-function showHealth(output, segments, hp, max) {
+function showHealth(output, bar, hp, max) {
   output.textContent = `${hp} / ${max}`;
-  segments.forEach((segment, index) => segment.classList.toggle('filled', index < hp));
+  if (bar.childElementCount !== max) {
+    bar.replaceChildren(...Array.from({ length: max }, () => document.createElement('span')));
+    bar.style.gridTemplateColumns = `repeat(${max}, 1fr)`;
+  }
+  Array.from(bar.children).forEach((segment, index) => segment.classList.toggle('filled', index < hp));
 }
 
-function showState({ hp, playerHp, phase, result, enemy }) {
-  showHealth(ui['target-hp'], targetSegments, hp, TARGET_HP);
-  showHealth(ui['knight-hp'], knightSegments, playerHp, KNIGHT_HP);
+function showState({ hp, playerHp, phase, result, enemy, roomNumber, roomCount, roomName, targetName, targetMaxHp, exitX }) {
+  ui['room-progress'].textContent = `Ruang ${roomNumber} / ${roomCount}`;
+  ui['room-name'].textContent = roomName;
+  ui['enemy-name'].textContent = targetName;
+  showHealth(ui['target-hp'], ui['hp-segments'], hp, targetMaxHp);
+  showHealth(ui['knight-hp'], ui['knight-segments'], playerHp, KNIGHT_HP);
   ui['target-marker'].hidden = hp === 0;
-  ui['target-marker'].textContent = `${hp} / ${TARGET_HP}`;
+  ui['target-marker'].textContent = `${hp} / ${targetMaxHp}`;
+  ui['exit-marker'].hidden = phase !== 'room-clear';
+  ui['exit-marker'].dataset.x = exitX ?? '';
   ui['enemy-intent'].textContent = intentLabels[enemy];
   ui['enemy-intent'].dataset.intent = enemy;
   if (ui.feedback.dataset.result !== result) {
@@ -76,7 +84,7 @@ function showState({ hp, playerHp, phase, result, enemy }) {
   }
   ui['result-card'].hidden = phase !== 'won' && phase !== 'lost';
   ui['result-card'].dataset.outcome = phase;
-  ui['result-title'].textContent = phase === 'lost' ? 'Knight tumbang' : 'Ruangan bersih';
+  ui['result-title'].textContent = phase === 'lost' ? 'Knight tumbang' : 'Run selesai';
 }
 
 const MOVEMENT = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
@@ -100,13 +108,18 @@ function bindControls(trial) {
     if (MOVEMENT.has(event.code)) {
       event.preventDefault();
       held.add(event.code);
-    } else if (event.code === 'KeyJ' && !event.repeat) {
-      trial.requestStrike();
-    } else if (event.code === 'KeyK' && !event.repeat) {
+    } else if (event.code === 'ShiftLeft' && !event.repeat) {
+      event.preventDefault();
       trial.requestDash(input.x(), input.z());
     } else if (event.code === 'KeyR' && !event.repeat) {
       reset();
     }
+  });
+
+  ui.dungeon.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    ui.dungeon.focus({ preventScroll: true });
+    trial.requestStrike();
   });
 
   window.addEventListener('keyup', (event) => held.delete(event.code));
@@ -132,16 +145,16 @@ async function start() {
   const keyLight = addLights(scene);
 
   const assets = await loadAssets();
-  addDungeon(scene, {
+  const dungeonModels = {
     floor: assets.floor.scene,
     chippedFloor: assets.chippedFloor.scene,
     wall: assets.wall.scene,
     pillarWall: assets.pillarWall.scene,
     door: assets.door.scene,
     torch: assets.torch.scene,
-  });
-
-  const trial = createTrial(scene, assets, showState);
+  };
+  const rooms = ROOMS.map((layout) => ({ ...layout, scenery: addDungeon(scene, dungeonModels, layout) }));
+  const trial = createTrial(scene, assets, rooms, showState);
   const input = bindControls(trial);
   const marker = new Vector3();
   const buffer = new Vector2();
@@ -181,6 +194,12 @@ async function start() {
     resetTiming();
   }
 
+  function positionMarker(element) {
+    marker.project(camera);
+    element.style.left = `${(marker.x + 1) * width / 2}px`;
+    element.style.top = `${(1 - marker.y) * height / 2}px`;
+  }
+
   function renderFrame(now) {
     const elapsed = frameAt === undefined ? 0 : now - frameAt;
     frameAt = now;
@@ -193,10 +212,12 @@ async function start() {
 
     if (!ui['target-marker'].hidden) {
       marker.copy(trial.target.position);
-      marker.y += 2.46;
-      marker.project(camera);
-      ui['target-marker'].style.left = `${(marker.x + 1) * width / 2}px`;
-      ui['target-marker'].style.top = `${(1 - marker.y) * height / 2}px`;
+      marker.y += 2.46 * trial.targetScale;
+      positionMarker(ui['target-marker']);
+    }
+    if (!ui['exit-marker'].hidden) {
+      marker.set(Number(ui['exit-marker'].dataset.x), 2.65, -7.8);
+      positionMarker(ui['exit-marker']);
     }
     renderer.render(scene, camera);
 

@@ -28,7 +28,11 @@ export function addLights(scene) {
   return key;
 }
 
-export function addDungeon(scene, { floor, chippedFloor, wall, pillarWall, door, torch }) {
+export function addDungeon(scene, { floor, chippedFloor, wall, pillarWall, door, torch }, layout) {
+  const room = new THREE.Group();
+  room.visible = false;
+  scene.add(room);
+  let gate = null;
   function place(model, x, y, z, yaw = 0, scaleY = 1, castShadow = true) {
     const instance = model.clone();
     instance.position.set(x, y, z);
@@ -40,12 +44,13 @@ export function addDungeon(scene, { floor, chippedFloor, wall, pillarWall, door,
         object.receiveShadow = true;
       }
     });
-    scene.add(instance);
+    room.add(instance);
+    return instance;
   }
 
   for (let x = -8; x <= 8; x += 4) {
     for (let z = -6; z <= 6; z += 4) {
-      if (x === 0 && z === -6) {
+      if (x === layout.thresholdX && z === -6) {
         // Four flat 2 × 2 tiles give the doorway a worn threshold.
         for (const dx of [-1, 1]) {
           for (const dz of [-1, 1]) place(chippedFloor, dx, -0.05, z + dz, dx === 1 ? Math.PI : 0, 1, false);
@@ -54,8 +59,13 @@ export function addDungeon(scene, { floor, chippedFloor, wall, pillarWall, door,
         place(floor, x, -0.05, z, 0, 1, false);
       }
     }
-    const backWall = x === 0 ? door : Math.abs(x) === 4 ? pillarWall : wall;
-    place(backWall, x, 0, -8, 0, 0.75);
+    if (x === layout.exitX) {
+      const doorway = place(door, x, 0, -8, 0, 0.75);
+      gate = doorway.getObjectByName('wall_doorway_door');
+      if (!gate) throw new Error('Model pintu KayKit tidak memiliki daun pintu.');
+    } else {
+      place(layout.wallPillars.includes(x) ? pillarWall : wall, x, 0, -8, 0, 0.75);
+    }
   }
 
   for (const x of [-10, 10]) {
@@ -66,4 +76,13 @@ export function addDungeon(scene, { floor, chippedFloor, wall, pillarWall, door,
 
   place(torch, -5.4, 1.9, -7.3);
   place(torch, 5.4, 1.9, -7.3);
+
+  return {
+    show(visible) {
+      room.visible = visible;
+    },
+    setOpen(open) {
+      if (gate) gate.rotation.y = open ? Math.PI * 0.5 : 0;
+    },
+  };
 }

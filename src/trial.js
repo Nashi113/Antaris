@@ -1,17 +1,21 @@
 import { Group, MathUtils, Vector2 } from 'three';
 import { createAnimator, requireClip } from './actor.js';
 import { createAttackWarning, createContactShadows, createDashWake, createHitFlash, createSlashEffect } from './effects.js';
-import { CLAW, createSkeleton } from './skeleton.js';
+import { createSkeleton } from './skeleton.js';
 import { createSwordAttack, STRIKE, strikeReaches } from './sword-attack.js';
 
 export const KNIGHT_HP = 4;
-export const TARGET_HP = 3;
 
 const ROOM = Object.freeze({ minX: -9.05, maxX: 9.05, minZ: -7, maxZ: 7.05 });
 const RUN_SPEED = 4.5;
 const NEAR_TARGET = 0.86;
 const DASH = Object.freeze({ duration: 0.21, speed: 14.8, cooldown: 1.05 });
 const KNIGHT_RECOVERY = 0.25;
+const GATE_DEPTH = -7.78;
+
+function inGate(x, exitX) {
+  return exitX !== null && Math.abs(x - exitX) <= 0.68;
+}
 
 function addActor(scene, model, scale) {
   const group = new Group();
@@ -27,11 +31,13 @@ function addActor(scene, model, scale) {
   return group;
 }
 
-function moveWithinRoom(actor, obstacle, direction, distance) {
+function moveWithinRoom(actor, obstacle, contactDistance, direction, distance, exitX = null) {
   const position = actor.position;
   const x = MathUtils.clamp(position.x + direction.x * distance, ROOM.minX, ROOM.maxX);
-  const z = MathUtils.clamp(position.z + direction.y * distance, ROOM.minZ, ROOM.maxZ);
-  const clear = (nextX, nextZ) => Math.hypot(nextX - obstacle.position.x, nextZ - obstacle.position.z) >= NEAR_TARGET;
+  const minZ = inGate(x, exitX) ? GATE_DEPTH : ROOM.minZ;
+  const z = MathUtils.clamp(position.z + direction.y * distance, minZ, ROOM.maxZ);
+  const clear = (nextX, nextZ) => !obstacle ||
+    Math.hypot(nextX - obstacle.position.x, nextZ - obstacle.position.z) >= contactDistance;
 
   if (clear(x, z)) {
     position.x = x;
@@ -43,7 +49,7 @@ function moveWithinRoom(actor, obstacle, direction, distance) {
   }
 }
 
-export function createTrial(scene, assets, onState) {
+export function createTrial(scene, assets, rooms, onState) {
   const knight = assets.knight.scene;
   const skeleton = assets.skeleton.scene;
   const clips = {
@@ -72,28 +78,45 @@ export function createTrial(scene, assets, onState) {
   const dashDirection = new Vector2();
   let phase = 'ready';
   let result = 'ready';
-  let hp = TARGET_HP;
+  let roomIndex = 0;
+  let hp;
   let playerHp = KNIGHT_HP;
   let action = 'idle';
   let actionTime = 0;
   let dashCooldown = 0;
   let dashProtected = false;
 
-  const opponent = createSkeleton(target, skeleton, targetAnimator, clips, createAttackWarning(scene, CLAW), takeSkeletonStrike);
+  const opponents = rooms.map(({ enemy }) => createSkeleton(
+    target, skeleton, targetAnimator, clips, enemy, createAttackWarning(scene, enemy.claw), takeSkeletonStrike,
+  ));
+  let opponent = opponents[0];
+  const room = () => rooms[roomIndex];
 
   function publish() {
-    onState({ hp, playerHp, phase, result, enemy: opponent.intent });
+    const { name, exitX, enemy } = room();
+    onState({
+      hp, playerHp, phase, result, enemy: opponent.intent,
+      roomNumber: roomIndex + 1, roomCount: rooms.length, roomName: name,
+      targetName: enemy.name, targetMaxHp: enemy.hp, exitX,
+    });
   }
 
-  function reset() {
+  function loadRoom(index) {
+    opponent.stop();
+    roomIndex = index;
+    rooms.forEach(({ scenery }, i) => {
+      scenery.show(i === index);
+      scenery.setOpen(false);
+    });
+    opponent = opponents[roomIndex];
     phase = result = 'ready';
-    hp = TARGET_HP;
-    playerHp = KNIGHT_HP;
+    hp = room().enemy.hp;
+    skeleton.scale.setScalar(room().enemy.scale);
     action = 'idle';
-    actionTime = dashCooldown = 0;
+    actionTime = 0;
     dashProtected = false;
     player.position.set(0, 0, 4.55);
-    player.rotation.y = 0;
+    player.rotation.y = Math.PI;
     target.position.set(0, 0, -1.8);
     target.rotation.y = 0;
     knight.rotation.x = 0;
@@ -105,6 +128,12 @@ export function createTrial(scene, assets, onState) {
     wake.update(player, false);
     updateShadows();
     publish();
+  }
+
+  function reset() {
+    playerHp = KNIGHT_HP;
+    dashCooldown = 0;
+    loadRoom(0);
   }
 
   function startDuel() {
@@ -129,7 +158,7 @@ export function createTrial(scene, assets, onState) {
   function requestDash(x, z) {
     if (action === 'dash' || action === 'hurt' || dashCooldown > 0) return;
     startDuel();
-    if (phase !== 'duel') return;
+    if (phase !== 'duel' && phase !== 'room-clear') return;
 
     if (x === 0 && z === 0) dashDirection.set(Math.sin(player.rotation.y), Math.cos(player.rotation.y));
     else dashDirection.set(x, z).normalize();
@@ -154,9 +183,15 @@ export function createTrial(scene, assets, onState) {
     hp -= 1;
     targetFlash.trigger();
     if (hp === 0) {
-      phase = 'won';
-      result = 'clear';
       opponent.defeat();
+      if (room().exitX === null) {
+        phase = 'won';
+        result = 'clear';
+      } else {
+        phase = 'room-clear';
+        result = 'door-open';
+        room().scenery.setOpen(true);
+      }
     } else {
       result = 'hit';
       opponent.takeHit();
@@ -194,6 +229,11 @@ export function createTrial(scene, assets, onState) {
     playerAnimator.play(clips.idle, { loop: true });
   }
 
+  function move(heading, distance) {
+    const exitX = phase === 'room-clear' ? room().exitX : null;
+    moveWithinRoom(player, hp > 0 ? target : null, NEAR_TARGET * room().enemy.scale, heading, distance, exitX);
+  }
+
   function updateKnight(dt, x, z) {
     if (action === 'swing') {
       const before = actionTime;
@@ -205,7 +245,7 @@ export function createTrial(scene, assets, onState) {
 
     if (action === 'dash') {
       const travelTime = Math.min(dt, DASH.duration - actionTime);
-      moveWithinRoom(player, target, dashDirection, DASH.speed * travelTime);
+      move(dashDirection, DASH.speed * travelTime);
       actionTime += travelTime;
       if (actionTime >= DASH.duration) {
         knight.rotation.x = 0;
@@ -220,10 +260,10 @@ export function createTrial(scene, assets, onState) {
       return;
     }
 
-    if (phase === 'duel' && (x !== 0 || z !== 0)) {
+    if ((phase === 'duel' || phase === 'room-clear') && (x !== 0 || z !== 0)) {
       direction.set(x, z).normalize();
       player.rotation.y = Math.atan2(direction.x, direction.y);
-      moveWithinRoom(player, target, direction, RUN_SPEED * dt);
+      move(direction, RUN_SPEED * dt);
       playerAnimator.play(clips.run, { loop: true });
     } else {
       playerAnimator.play(clips.idle, { loop: true });
@@ -247,6 +287,10 @@ export function createTrial(scene, assets, onState) {
       knightShadow.visible = targetShadow.visible = visible;
     },
 
+    get targetScale() {
+      return room().enemy.scale;
+    },
+
     get dashCharge() {
       return 1 - dashCooldown / DASH.cooldown;
     },
@@ -260,11 +304,15 @@ export function createTrial(scene, assets, onState) {
       playerAnimator.update(dt);
       targetAnimator.update(dt);
 
-      if (phase === 'duel' || phase === 'won') updateKnight(dt, x, z);
+      if (phase === 'duel' || phase === 'room-clear' || phase === 'won') updateKnight(dt, x, z);
       if (phase === 'duel') {
         const previousIntent = opponent.intent;
         opponent.update(dt, player);
         if (opponent.intent !== previousIntent) publish();
+      }
+
+      if (phase === 'room-clear' && inGate(player.position.x, room().exitX) && player.position.z <= GATE_DEPTH + 0.001) {
+        loadRoom(roomIndex + 1);
       }
 
       slash.update(action === 'swing' ? actionTime : -1, player);

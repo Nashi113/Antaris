@@ -1,13 +1,10 @@
 import { createSwordAttack, strikeReaches } from './sword-attack.js';
 
-export const CLAW = Object.freeze({ impact: 0.72, reach: 1.95, halfAngle: Math.PI * 0.33 });
-const APPROACH_SPEED = 2.8;
-const WINDUP_DISTANCE = 1.48;
-const RECOVERY = 0.64;
 const STAGGER = 0.27;
 
-export function createSkeleton(actor, model, animator, clips, warning, onStrike) {
-  const swipe = createSwordAttack(model, clips.idle, { name: 'SkeletonSwipe', impact: CLAW.impact });
+export function createSkeleton(actor, model, animator, clips, profile, warning, onStrike) {
+  const { claw, speed, windupDistance, recovery } = profile;
+  const swipe = createSwordAttack(model, clips.idle, { name: 'SkeletonSwipe', impact: claw.impact });
   let mode = 'wait';
   let elapsed = 0;
   let pause = 0;
@@ -23,12 +20,12 @@ export function createSkeleton(actor, model, animator, clips, warning, onStrike)
     const z = player.position.z - actor.position.z;
     const distance = Math.hypot(x, z);
     if (distance > 0.001) actor.rotation.y = Math.atan2(x, z);
-    if (distance <= WINDUP_DISTANCE + 0.001) {
+    if (distance <= windupDistance + 0.001) {
       enter('swing', swipe);
       warning.show(actor, 0);
       return;
     }
-    const step = Math.min(dt * APPROACH_SPEED, distance - WINDUP_DISTANCE) / distance;
+    const step = Math.min(dt * speed, distance - windupDistance) / distance;
     actor.position.x += x * step;
     actor.position.z += z * step;
   }
@@ -36,14 +33,14 @@ export function createSkeleton(actor, model, animator, clips, warning, onStrike)
   function swing(dt, player) {
     const before = elapsed;
     elapsed += dt;
-    if (elapsed < CLAW.impact) {
-      warning.show(actor, elapsed / CLAW.impact);
-    } else if (before < CLAW.impact) {
+    if (elapsed < claw.impact) {
+      warning.show(actor, elapsed / claw.impact);
+    } else if (before < claw.impact) {
       warning.hide();
-      onStrike(strikeReaches(actor.position, player.position, actor.rotation.y, CLAW));
+      onStrike(strikeReaches(actor.position, player.position, actor.rotation.y, claw));
     }
     if (mode === 'swing' && elapsed >= swipe.duration) {
-      pause = RECOVERY;
+      pause = recovery;
       enter('recover', clips.idle, true);
     }
   }
@@ -51,7 +48,7 @@ export function createSkeleton(actor, model, animator, clips, warning, onStrike)
   return {
     get intent() {
       if (mode !== 'swing') return mode;
-      return elapsed < CLAW.impact ? 'warning' : 'strike';
+      return elapsed < claw.impact ? 'warning' : 'strike';
     },
 
     reset() {
