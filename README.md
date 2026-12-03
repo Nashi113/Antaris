@@ -1,6 +1,6 @@
 # Antaris · Milestone 2
 
-Satu duel di dungeon Three.js + Vite. Knight KayKit punya 4 HP dan melawan satu Skeleton Minion dengan 3 HP. Ruangan, kamera, dan aset berasal dari Milestone 1.
+Satu duel di dungeon Three.js + Vite. Knight KayKit punya 4 HP dan melawan satu Skeleton Minion dengan 3 HP. Ruangan memakai lantai dan dinding KayKit. Kamera melihat arena dari atas dengan dinding belakang sejajar dengan layar.
 
 ## Main di browser
 
@@ -41,4 +41,4 @@ Model dan tekstur KayKit dibuat oleh Kay Lousberg. Lisensi asli disertakan di `l
 2. Diam di dalam penanda merah sampai serangan keluar. HP Knight berkurang 1. Coba lagi dan dash saat skeleton bersiap. HP Knight tetap.
 3. Biarkan HP Knight habis, ulang dengan R, lalu kalahkan skeleton. Kedua hasil bisa diulang tanpa refresh.
 4. Ulang arena saat penanda merah aktif. HP kembali penuh dan serangan lama dibatalkan.
-5. `npm run build` membuat build di folder `dist/`. Coba build itu dengan `npm run preview`. Buka **Performa** di panel kanan untuk melihat p95 interval frame, draw calls, dan resolusi render.
+5. `npm run build` membuat build di folder `dist/`. Coba build itu dengan `npm run preview`. Buka **Performa** di panel kanan untuk melihat p95 interval frame, draw calls, dan resolusi render. **Bayangan dinamis** aktif dari awal dan bisa dimatikan di panel ini untuk membandingkan performa.

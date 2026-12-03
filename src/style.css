@@ -102,10 +102,12 @@ button {
 }
 button:hover { background: #3c4838; }
 button:disabled { cursor: default; opacity: .55; }
-button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .reset { width: 100%; margin-top: 5px; }
 details { margin-top: 16px; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: .81rem; }
 summary { cursor: pointer; }
+.shadow-toggle { display: flex; align-items: center; gap: 6px; margin-top: 9px; color: #e1e2d8; }
+.shadow-toggle input { accent-color: var(--accent); }
 dl { margin: 9px 0 0; }
 dl div { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; }
 dd { margin: 0; font-variant-numeric: tabular-nums; color: #eee8db; }

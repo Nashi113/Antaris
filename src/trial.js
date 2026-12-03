@@ -17,6 +17,12 @@ function addActor(scene, model, scale) {
   const group = new Group();
   group.add(model);
   model.scale.setScalar(scale);
+  model.traverse((object) => {
+    if (object.isMesh) {
+      object.castShadow = true;
+      object.receiveShadow = true;
+    }
+  });
   scene.add(group);
   return group;
 }
@@ -236,6 +242,10 @@ export function createTrial(scene, assets, onState) {
     reset,
     requestStrike,
     requestDash,
+
+    showContactShadows(visible) {
+      knightShadow.visible = targetShadow.visible = visible;
+    },
 
     get dashCharge() {
       return 1 - dashCooldown / DASH.cooldown;

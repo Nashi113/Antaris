@@ -16,6 +16,7 @@ export function addLights(scene) {
   });
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.normalBias = 0.035;
+  key.shadow.bias = -0.0001;
   scene.add(key);
 
   for (const x of [-5.4, 5.4]) {
@@ -27,7 +28,7 @@ export function addLights(scene) {
   return key;
 }
 
-export function addDungeon(scene, { floor, wall, door, torch }) {
+export function addDungeon(scene, { floor, chippedFloor, wall, pillarWall, door, torch }) {
   function place(model, x, y, z, yaw = 0, scaleY = 1, castShadow = true) {
     const instance = model.clone();
     instance.position.set(x, y, z);
@@ -43,8 +44,18 @@ export function addDungeon(scene, { floor, wall, door, torch }) {
   }
 
   for (let x = -8; x <= 8; x += 4) {
-    for (let z = -6; z <= 6; z += 4) place(floor, x, -0.05, z, 0, 1, false);
-    place(x === 0 ? door : wall, x, 0, -8, 0, 0.75);
+    for (let z = -6; z <= 6; z += 4) {
+      if (x === 0 && z === -6) {
+        // Four flat 2 × 2 tiles give the doorway a worn threshold.
+        for (const dx of [-1, 1]) {
+          for (const dz of [-1, 1]) place(chippedFloor, dx, -0.05, z + dz, dx === 1 ? Math.PI : 0, 1, false);
+        }
+      } else {
+        place(floor, x, -0.05, z, 0, 1, false);
+      }
+    }
+    const backWall = x === 0 ? door : Math.abs(x) === 4 ? pillarWall : wall;
+    place(backWall, x, 0, -8, 0, 0.75);
   }
 
   for (const x of [-10, 10]) {

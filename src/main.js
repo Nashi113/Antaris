@@ -1,5 +1,5 @@
 import {
-  Color, OrthographicCamera, Scene, Vector2, Vector3, WebGLRenderer, NeutralToneMapping,
+  Color, OrthographicCamera, PCFShadowMap, Scene, Vector2, Vector3, WebGLRenderer, NeutralToneMapping,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addDungeon, addLights } from './dungeon.js';
@@ -14,7 +14,9 @@ const paths = {
   general: 'Rig_Medium_General.glb',
   movement: 'Rig_Medium_MovementBasic.glb',
   floor: 'kaykit-dungeon/floor_tile_large.gltf',
+  chippedFloor: 'kaykit-dungeon/floor_tile_small_broken_A.gltf',
   wall: 'kaykit-dungeon/wall.gltf',
+  pillarWall: 'kaykit-dungeon/wall_pillar.gltf',
   door: 'kaykit-dungeon/wall_doorway.gltf',
   torch: 'kaykit-dungeon/torch_lit.gltf',
 };
@@ -121,17 +123,20 @@ function bindControls(trial) {
 async function start() {
   const renderer = new WebGLRenderer({ canvas: ui.dungeon, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = NeutralToneMapping;
+  renderer.shadowMap.type = PCFShadowMap;
   const scene = new Scene();
   scene.background = new Color('#252c30');
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-  camera.position.set(3.2, 19.75, 20.5);
+  camera.position.set(0, 19.75, 20.5);
   camera.lookAt(0, 1.25, 0);
-  addLights(scene);
+  const keyLight = addLights(scene);
 
   const assets = await loadAssets();
   addDungeon(scene, {
     floor: assets.floor.scene,
+    chippedFloor: assets.chippedFloor.scene,
     wall: assets.wall.scene,
+    pillarWall: assets.pillarWall.scene,
     door: assets.door.scene,
     torch: assets.torch.scene,
   });
@@ -150,6 +155,14 @@ async function start() {
     frameAt = undefined;
     recentFrames = [];
     lastReport = 0;
+  }
+
+  function updateShadows() {
+    const enabled = ui.shadows.checked;
+    renderer.shadowMap.enabled = enabled;
+    keyLight.castShadow = enabled;
+    trial.showContactShadows(!enabled);
+    resetTiming();
   }
 
   function resize() {
@@ -200,6 +213,8 @@ async function start() {
   new ResizeObserver(resize).observe(ui.stage);
   document.addEventListener('visibilitychange', resetTiming);
   ui.perf.addEventListener('toggle', resetTiming);
+  ui.shadows.addEventListener('change', updateShadows);
+  updateShadows();
   resize();
   trial.reset();
   ui.reset.disabled = false;
