@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#171918" />
+    <title>Antaris · Arena latihan</title>
+  </head>
+  <body>
+    <main>
+      <header class="page-header">
+        <h1>Antaris<span>.</span></h1>
+        <p>Arena latihan</p>
+      </header>
+
+      <div class="layout">
+        <section id="stage" class="stage" aria-label="Arena dungeon 3D">
+          <canvas id="dungeon" aria-label="Knight dan skeleton latihan"></canvas>
+          <p id="loading" role="status">Memuat arena…</p>
+          <span id="target-marker" class="target-marker" aria-hidden="true" hidden></span>
+          <div id="clear-card" class="clear-card" hidden>
+            <div>
+              <h2>Ruangan bersih</h2>
+              <button id="reset-win" type="button" class="accent-button">Ulang arena <kbd>R</kbd></button>
+            </div>
+          </div>
+        </section>
+
+        <aside class="panel" aria-label="Status dan kontrol">
+          <div class="target-label"><h2>Skeleton latihan</h2><output id="target-hp">—</output></div>
+          <div id="hp-segments" class="hp-segments" aria-hidden="true"><span></span><span></span><span></span></div>
+          <p id="feedback" role="status">Menyiapkan arena.</p>
+          <div class="control-list">
+            <div><span>Gerak</span><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
+            <div><span>Tebas</span><kbd>J</kbd></div>
+          </div>
+
+          <button id="reset" type="button" class="reset" disabled>Ulang arena <kbd>R</kbd></button>
+
+          <details id="perf">
+            <summary>Performa</summary>
+            <dl>
+              <div><dt>Frame p95</dt><dd id="frame-p95">—</dd></div>
+              <div><dt>Draw calls</dt><dd id="draw-calls">—</dd></div>
+              <div><dt>Resolusi</dt><dd id="resolution">—</dd></div>
+            </dl>
+          </details>
+        </aside>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
