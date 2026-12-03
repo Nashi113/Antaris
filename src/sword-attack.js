@@ -50,13 +50,14 @@ function neutralTrack(track, duration) {
   return new track.constructor(track.name, [0, duration], [...sample, ...sample]);
 }
 
-export function createSwordAttack(knight, idle) {
+export function createSwordAttack(model, idle, { name = 'KnightSlash', impact = STRIKE.impact } = {}) {
+  const duration = impact + STRIKE.duration - STRIKE.impact;
   const names = ['chest', 'head', 'upperarmr', 'lowerarmr', 'wristr', 'handslotr'];
-  const joints = names.map((name) => knight.getObjectByName(name));
-  if (joints.some((joint) => !joint)) throw new Error('Rig pedang Knight tidak lengkap.');
+  const joints = names.map((name) => model.getObjectByName(name));
+  if (joints.some((joint) => !joint)) throw new Error('Rig animasi serangan tidak lengkap.');
 
   const [chest, head, upper, lower, wrist, slot] = joints;
-  const sampler = new AnimationMixer(knight);
+  const sampler = new AnimationMixer(model);
   sampler.clipAction(idle).play();
   sampler.update(0);
   const rest = joints.map((joint) => joint.quaternion.clone());
@@ -95,20 +96,23 @@ export function createSwordAttack(knight, idle) {
   }
 
   const tracks = idle.tracks.filter((track) => !trackNames.has(track.name))
-    .map((track) => neutralTrack(track, STRIKE.duration));
-  const times = poses.map((pose) => pose.time);
+    .map((track) => neutralTrack(track, duration));
+  // Stretch the preparation while keeping the speed of the actual sweep.
+  const times = poses.map(({ time }) => time <= STRIKE.impact
+    ? time * impact / STRIKE.impact
+    : impact + time - STRIKE.impact);
   joints.forEach((joint, i) => {
     tracks.push(new QuaternionKeyframeTrack(`${joint.name}.quaternion`, times, samples[i]));
   });
 
   sampler.stopAllAction();
-  return new AnimationClip('KnightSlash', STRIKE.duration, tracks);
+  return new AnimationClip(name, duration, tracks);
 }
 
-export function strikeReaches(player, target, yaw) {
+export function strikeReaches(player, target, yaw, shape = STRIKE) {
   const x = target.x - player.x;
   const z = target.z - player.z;
   const distance = Math.hypot(x, z);
-  if (distance > STRIKE.reach || distance < Number.EPSILON) return false;
-  return x * Math.sin(yaw) + z * Math.cos(yaw) >= distance * Math.cos(STRIKE.halfAngle);
+  if (distance > shape.reach || distance < Number.EPSILON) return false;
+  return x * Math.sin(yaw) + z * Math.cos(yaw) >= distance * Math.cos(shape.halfAngle);
 }

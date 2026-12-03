@@ -4,35 +4,47 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#171918" />
-    <title>Antaris · Arena latihan</title>
+    <title>Antaris · Duel dungeon</title>
   </head>
   <body>
     <main>
       <header class="page-header">
         <h1>Antaris<span>.</span></h1>
-        <p>Arena latihan</p>
+        <p>Duel dungeon</p>
       </header>
 
       <div class="layout">
         <section id="stage" class="stage" aria-label="Arena dungeon 3D">
-          <canvas id="dungeon" aria-label="Knight dan skeleton latihan"></canvas>
+          <canvas id="dungeon" aria-label="Knight melawan skeleton"></canvas>
           <p id="loading" role="status">Memuat arena…</p>
           <span id="target-marker" class="target-marker" aria-hidden="true" hidden></span>
-          <div id="clear-card" class="clear-card" hidden>
+          <div id="result-card" class="result-card" hidden>
             <div>
-              <h2>Ruangan bersih</h2>
-              <button id="reset-win" type="button" class="accent-button">Ulang arena <kbd>R</kbd></button>
+              <h2 id="result-title">Ruangan bersih</h2>
+              <button id="reset-result" type="button" class="accent-button">Ulang arena <kbd>R</kbd></button>
             </div>
           </div>
         </section>
 
         <aside class="panel" aria-label="Status dan kontrol">
-          <div class="target-label"><h2>Skeleton latihan</h2><output id="target-hp">—</output></div>
-          <div id="hp-segments" class="hp-segments" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div class="health knight-health">
+            <div class="target-label"><h2>Knight</h2><output id="knight-hp">—</output></div>
+            <div id="knight-segments" class="hp-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+          </div>
+          <div class="health">
+            <div class="target-label"><h2>Skeleton</h2><output id="target-hp">—</output></div>
+            <div id="hp-segments" class="hp-segments" aria-hidden="true"><span></span><span></span><span></span></div>
+            <p id="enemy-intent" class="enemy-intent">Menunggu</p>
+          </div>
           <p id="feedback" role="status">Menyiapkan arena.</p>
           <div class="control-list">
             <div><span>Gerak</span><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
             <div><span>Tebas</span><kbd>J</kbd></div>
+            <div><span>Dash</span><kbd>K</kbd></div>
+            <div class="dash-meter">
+              <progress id="dash-charge" max="1" value="1" aria-label="Isi ulang dash"></progress>
+              <span id="dash-status">Siap</span>
+            </div>
           </div>
 
           <button id="reset" type="button" class="reset" disabled>Ulang arena <kbd>R</kbd></button>

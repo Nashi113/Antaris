@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addDungeon, addLights } from './dungeon.js';
-import { createTrial, TARGET_HP } from './trial.js';
+import { createTrial, KNIGHT_HP, TARGET_HP } from './trial.js';
 import './style.css';
 
 const ui = Object.fromEntries(Array.from(document.querySelectorAll('[id]'), (el) => [el.id, el]));
@@ -32,30 +32,60 @@ async function loadAssets() {
   return Object.fromEntries(entries);
 }
 
-const hpSegments = Array.from(ui['hp-segments'].children);
 const feedback = {
-  ready: 'Dekati dan hadap skeleton.',
+  ready: 'Gerakkan Knight untuk mulai.',
+  fight: 'Saat lantai memerah, dash keluar dari area serangan.',
   swing: 'Mengayun…',
   hit: 'Kena. Skeleton kehilangan 1 HP.',
   miss: 'Meleset. Cek jarak dan arah hadap Knight.',
+  dash: 'Knight melakukan dash.',
+  evaded: 'Serangan skeleton berhasil dihindari.',
+  hurt: 'Knight kena. HP berkurang 1.',
   clear: 'Ruangan bersih.',
+  lost: 'Knight tumbang.',
 };
+const intentLabels = {
+  wait: 'Menunggu',
+  chase: 'Mengejar',
+  warning: 'Siap menyerang',
+  strike: 'Menyerang',
+  recover: 'Pulih',
+  stagger: 'Terpukul',
+  dead: 'Tumbang',
+};
+const targetSegments = Array.from(ui['hp-segments'].children);
+const knightSegments = Array.from(ui['knight-segments'].children);
 
-function showState({ hp, result }) {
-  const text = `${hp} / ${TARGET_HP}`;
-  ui['target-hp'].textContent = text;
-  hpSegments.forEach((segment, index) => segment.classList.toggle('filled', index < hp));
+function showHealth(output, segments, hp, max) {
+  output.textContent = `${hp} / ${max}`;
+  segments.forEach((segment, index) => segment.classList.toggle('filled', index < hp));
+}
+
+function showState({ hp, playerHp, phase, result, enemy }) {
+  showHealth(ui['target-hp'], targetSegments, hp, TARGET_HP);
+  showHealth(ui['knight-hp'], knightSegments, playerHp, KNIGHT_HP);
   ui['target-marker'].hidden = hp === 0;
-  ui['target-marker'].textContent = text;
-  ui.feedback.textContent = feedback[result];
-  ui.feedback.dataset.result = result;
-  ui['clear-card'].hidden = hp !== 0;
+  ui['target-marker'].textContent = `${hp} / ${TARGET_HP}`;
+  ui['enemy-intent'].textContent = intentLabels[enemy];
+  ui['enemy-intent'].dataset.intent = enemy;
+  if (ui.feedback.dataset.result !== result) {
+    ui.feedback.textContent = feedback[result];
+    ui.feedback.dataset.result = result;
+  }
+  ui['result-card'].hidden = phase !== 'won' && phase !== 'lost';
+  ui['result-card'].dataset.outcome = phase;
+  ui['result-title'].textContent = phase === 'lost' ? 'Knight tumbang' : 'Ruangan bersih';
 }
 
 const MOVEMENT = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
 
 function bindControls(trial) {
   const held = new Set();
+  const down = (letter, arrow) => Number(held.has(letter) || held.has(arrow));
+  const input = {
+    x: () => down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'),
+    z: () => down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp'),
+  };
 
   function reset() {
     held.clear();
@@ -70,6 +100,8 @@ function bindControls(trial) {
       held.add(event.code);
     } else if (event.code === 'KeyJ' && !event.repeat) {
       trial.requestStrike();
+    } else if (event.code === 'KeyK' && !event.repeat) {
+      trial.requestDash(input.x(), input.z());
     } else if (event.code === 'KeyR' && !event.repeat) {
       reset();
     }
@@ -79,15 +111,11 @@ function bindControls(trial) {
   window.addEventListener('blur', () => held.clear());
   document.addEventListener('visibilitychange', () => held.clear());
   ui.reset.addEventListener('click', reset);
-  ui['reset-win'].addEventListener('click', () => {
+  ui['reset-result'].addEventListener('click', () => {
     reset();
     ui.reset.focus();
   });
-  const down = (letter, arrow) => Number(held.has(letter) || held.has(arrow));
-  return {
-    x: () => down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'),
-    z: () => down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp'),
-  };
+  return input;
 }
 
 async function start() {
@@ -145,6 +173,10 @@ async function start() {
     frameAt = now;
     const dt = Math.min(elapsed, 80) / 1000;
     trial.update(dt, input.x(), input.z());
+    const charge = trial.dashCharge;
+    ui['dash-charge'].value = charge;
+    const dashStatus = charge === 1 ? 'Siap' : 'Isi ulang';
+    if (ui['dash-status'].textContent !== dashStatus) ui['dash-status'].textContent = dashStatus;
 
     if (!ui['target-marker'].hidden) {
       marker.copy(trial.target.position);

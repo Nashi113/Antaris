@@ -1,15 +1,17 @@
 import { Group, MathUtils, Vector2 } from 'three';
 import { createAnimator, requireClip } from './actor.js';
-import { createContactShadows, createSlashEffect } from './effects.js';
+import { createAttackWarning, createContactShadows, createDashWake, createHitFlash, createSlashEffect } from './effects.js';
+import { CLAW, createSkeleton } from './skeleton.js';
 import { createSwordAttack, STRIKE, strikeReaches } from './sword-attack.js';
 
+export const KNIGHT_HP = 4;
 export const TARGET_HP = 3;
 
 const ROOM = Object.freeze({ minX: -9.05, maxX: 9.05, minZ: -7, maxZ: 7.05 });
 const RUN_SPEED = 4.5;
 const NEAR_TARGET = 0.86;
-const spawn = { x: 0, z: 4.55 };
-const targetSpot = { x: 0, z: -1.8 };
+const DASH = Object.freeze({ duration: 0.21, speed: 14.8, cooldown: 1.05 });
+const KNIGHT_RECOVERY = 0.25;
 
 function addActor(scene, model, scale) {
   const group = new Group();
@@ -19,109 +21,120 @@ function addActor(scene, model, scale) {
   return group;
 }
 
-function makeHitFlash(model) {
-  const copies = new Map();
-  model.traverse((object) => {
-    if (!object.isMesh) return;
-    const copy = (source) => {
-      if (!source.emissive) return source;
-      if (!copies.has(source)) copies.set(source, source.clone());
-      return copies.get(source);
-    };
-    object.material = Array.isArray(object.material) ? object.material.map(copy) : copy(object.material);
-  });
+function moveWithinRoom(actor, obstacle, direction, distance) {
+  const position = actor.position;
+  const x = MathUtils.clamp(position.x + direction.x * distance, ROOM.minX, ROOM.maxX);
+  const z = MathUtils.clamp(position.z + direction.y * distance, ROOM.minZ, ROOM.maxZ);
+  const clear = (nextX, nextZ) => Math.hypot(nextX - obstacle.position.x, nextZ - obstacle.position.z) >= NEAR_TARGET;
 
-  return (active) => {
-    for (const [source, material] of copies) {
-      material.emissive.copy(source.emissive);
-      if (active) {
-        material.emissive.set('#ffd186');
-        material.emissiveIntensity = 0.72;
-      } else {
-        material.emissiveIntensity = source.emissiveIntensity;
-      }
-    }
-  };
+  if (clear(x, z)) {
+    position.x = x;
+    position.z = z;
+  } else if (clear(x, position.z)) {
+    position.x = x;
+  } else if (clear(position.x, z)) {
+    position.z = z;
+  }
 }
 
 export function createTrial(scene, assets, onState) {
   const knight = assets.knight.scene;
   const skeleton = assets.skeleton.scene;
-  const idle = requireClip(assets.general.animations, 'Idle_A');
-  const run = requireClip(assets.movement.animations, 'Running_A');
-  const stagger = requireClip(assets.general.animations, 'Hit_A');
-  const death = requireClip(assets.general.animations, 'Death_A');
-  const attack = createSwordAttack(knight, idle);
+  const clips = {
+    idle: requireClip(assets.general.animations, 'Idle_A'),
+    run: requireClip(assets.movement.animations, 'Running_A'),
+    hit: requireClip(assets.general.animations, 'Hit_A'),
+    death: requireClip(assets.general.animations, 'Death_A'),
+  };
+  const attack = createSwordAttack(knight, clips.idle);
 
-  const grip = knight.getObjectByName('handslotr');
   assets.sword.scene.scale.setScalar(0.76);
-  grip.add(assets.sword.scene);
-
+  knight.getObjectByName('handslotr').add(assets.sword.scene);
   const player = addActor(scene, knight, 0.98);
   const target = addActor(scene, skeleton, 1);
   const playerAnimator = createAnimator(knight);
   const targetAnimator = createAnimator(skeleton);
   const slash = createSlashEffect(scene);
+  const wake = createDashWake(scene);
   const addShadow = createContactShadows(scene);
   const knightShadow = addShadow();
   const targetShadow = addShadow();
-  const flash = makeHitFlash(skeleton);
-  const motion = new Vector2();
-  let hp = TARGET_HP;
+  const knightFlash = createHitFlash(knight, '#ff6846');
+  const targetFlash = createHitFlash(skeleton, '#ffd186');
+
+  const direction = new Vector2();
+  const dashDirection = new Vector2();
+  let phase = 'ready';
   let result = 'ready';
-  let swingTime = -1;
-  let hitReaction = 0;
-  let flashTime = 0;
+  let hp = TARGET_HP;
+  let playerHp = KNIGHT_HP;
+  let action = 'idle';
+  let actionTime = 0;
+  let dashCooldown = 0;
+  let dashProtected = false;
+
+  const opponent = createSkeleton(target, skeleton, targetAnimator, clips, createAttackWarning(scene, CLAW), takeSkeletonStrike);
 
   function publish() {
-    onState({ hp, result });
+    onState({ hp, playerHp, phase, result, enemy: opponent.intent });
   }
 
   function reset() {
+    phase = result = 'ready';
     hp = TARGET_HP;
-    result = 'ready';
-    swingTime = -1;
-    hitReaction = flashTime = 0;
-    player.position.set(spawn.x, 0, spawn.z);
+    playerHp = KNIGHT_HP;
+    action = 'idle';
+    actionTime = dashCooldown = 0;
+    dashProtected = false;
+    player.position.set(0, 0, 4.55);
     player.rotation.y = 0;
-    target.position.set(targetSpot.x, 0, targetSpot.z);
+    target.position.set(0, 0, -1.8);
     target.rotation.y = 0;
-    playerAnimator.play(idle, { loop: true, restart: true });
-    targetAnimator.play(idle, { loop: true, restart: true });
-    knightShadow.position.set(spawn.x, knightShadow.position.y, spawn.z);
-    targetShadow.position.set(targetSpot.x, targetShadow.position.y, targetSpot.z);
-    flash(false);
+    knight.rotation.x = 0;
+    playerAnimator.play(clips.idle, { loop: true, restart: true });
+    opponent.reset();
+    knightFlash.reset();
+    targetFlash.reset();
     slash.update(-1, player);
+    wake.update(player, false);
+    updateShadows();
     publish();
   }
 
-  function move(dt, x, z) {
-    motion.set(x, z);
-    if (motion.lengthSq() === 0) return false;
-    motion.normalize();
-    player.rotation.y = Math.atan2(motion.x, motion.y);
-
-    const position = player.position;
-    const nextX = MathUtils.clamp(position.x + motion.x * dt * RUN_SPEED, ROOM.minX, ROOM.maxX);
-    const nextZ = MathUtils.clamp(position.z + motion.y * dt * RUN_SPEED, ROOM.minZ, ROOM.maxZ);
-    const clear = (x, z) => hp === 0 || Math.hypot(x - target.position.x, z - target.position.z) >= NEAR_TARGET;
-
-    if (clear(nextX, nextZ)) {
-      position.x = nextX;
-      position.z = nextZ;
-    } else if (clear(nextX, position.z)) {
-      position.x = nextX;
-    } else if (clear(position.x, nextZ)) {
-      position.z = nextZ;
-    }
-    return true;
+  function startDuel() {
+    if (phase !== 'ready') return;
+    phase = 'duel';
+    result = 'fight';
+    opponent.start();
+    publish();
   }
 
   function requestStrike() {
-    if (hp <= 0 || swingTime >= 0) return;
-    swingTime = 0;
+    if (action !== 'idle') return;
+    startDuel();
+    if (phase !== 'duel') return;
+    action = 'swing';
+    actionTime = 0;
     result = 'swing';
     playerAnimator.play(attack, { restart: true });
+    publish();
+  }
+
+  function requestDash(x, z) {
+    if (action === 'dash' || action === 'hurt' || dashCooldown > 0) return;
+    startDuel();
+    if (phase !== 'duel') return;
+
+    if (x === 0 && z === 0) dashDirection.set(Math.sin(player.rotation.y), Math.cos(player.rotation.y));
+    else dashDirection.set(x, z).normalize();
+
+    action = 'dash';
+    actionTime = 0;
+    dashCooldown = DASH.cooldown;
+    player.rotation.y = Math.atan2(dashDirection.x, dashDirection.y);
+    knight.rotation.x = 0.12;
+    playerAnimator.play(clips.run, { loop: true, restart: true });
+    result = 'dash';
     publish();
   }
 
@@ -133,55 +146,120 @@ export function createTrial(scene, assets, onState) {
     }
 
     hp -= 1;
-    flashTime = 0.135;
-    flash(true);
+    targetFlash.trigger();
     if (hp === 0) {
+      phase = 'won';
       result = 'clear';
-      hitReaction = 0;
-      targetAnimator.play(death, { restart: true });
+      opponent.defeat();
     } else {
       result = 'hit';
-      hitReaction = stagger.duration;
-      targetAnimator.play(stagger, { restart: true });
+      opponent.takeHit();
     }
     publish();
+  }
+
+  function takeSkeletonStrike(inRange) {
+    if (!inRange || dashProtected) {
+      result = 'evaded';
+      publish();
+      return;
+    }
+
+    playerHp -= 1;
+    knightFlash.trigger();
+    if (playerHp === 0) {
+      phase = 'lost';
+      result = 'lost';
+      action = 'idle';
+      opponent.stop();
+      playerAnimator.play(clips.death, { restart: true });
+    } else {
+      result = 'hurt';
+      action = 'hurt';
+      actionTime = 0;
+      playerAnimator.play(clips.hit, { restart: true });
+    }
+    publish();
+  }
+
+  function stopAction() {
+    action = 'idle';
+    actionTime = 0;
+    playerAnimator.play(clips.idle, { loop: true });
+  }
+
+  function updateKnight(dt, x, z) {
+    if (action === 'swing') {
+      const before = actionTime;
+      actionTime += dt;
+      if (before < STRIKE.impact && actionTime >= STRIKE.impact) hitTarget();
+      if (actionTime >= STRIKE.duration) stopAction();
+      return;
+    }
+
+    if (action === 'dash') {
+      const travelTime = Math.min(dt, DASH.duration - actionTime);
+      moveWithinRoom(player, target, dashDirection, DASH.speed * travelTime);
+      actionTime += travelTime;
+      if (actionTime >= DASH.duration) {
+        knight.rotation.x = 0;
+        stopAction();
+      }
+      return;
+    }
+
+    if (action === 'hurt') {
+      actionTime += dt;
+      if (actionTime >= KNIGHT_RECOVERY) stopAction();
+      return;
+    }
+
+    if (phase === 'duel' && (x !== 0 || z !== 0)) {
+      direction.set(x, z).normalize();
+      player.rotation.y = Math.atan2(direction.x, direction.y);
+      moveWithinRoom(player, target, direction, RUN_SPEED * dt);
+      playerAnimator.play(clips.run, { loop: true });
+    } else {
+      playerAnimator.play(clips.idle, { loop: true });
+    }
+  }
+
+  function updateShadows() {
+    knightShadow.position.x = player.position.x;
+    knightShadow.position.z = player.position.z;
+    targetShadow.position.x = target.position.x;
+    targetShadow.position.z = target.position.z;
   }
 
   return {
     target,
     reset,
     requestStrike,
+    requestDash,
+
+    get dashCharge() {
+      return 1 - dashCooldown / DASH.cooldown;
+    },
 
     update(dt, x, z) {
-      if (flashTime > 0) {
-        flashTime -= dt;
-        if (flashTime <= 0) flash(false);
-      }
-
-      if (hitReaction > 0) {
-        hitReaction -= dt;
-        if (hitReaction <= 0) targetAnimator.play(idle, { loop: true });
-      }
-
-      if (swingTime >= 0) {
-        const before = swingTime;
-        swingTime += dt;
-        playerAnimator.update(dt);
-        if (before < STRIKE.impact && swingTime >= STRIKE.impact) hitTarget();
-        if (swingTime >= STRIKE.duration) {
-          swingTime = -1;
-          playerAnimator.play(idle, { loop: true });
-        }
-      } else {
-        const running = hp > 0 && move(dt, x, z);
-        playerAnimator.play(running ? run : idle, { loop: true });
-        playerAnimator.update(dt);
-      }
-
+      if (x !== 0 || z !== 0) startDuel();
+      dashCooldown = Math.max(0, dashCooldown - dt);
+      dashProtected = action === 'dash';
+      knightFlash.update(dt);
+      targetFlash.update(dt);
+      playerAnimator.update(dt);
       targetAnimator.update(dt);
-      slash.update(swingTime, player);
-      knightShadow.position.x = player.position.x;
-      knightShadow.position.z = player.position.z;
+
+      if (phase === 'duel' || phase === 'won') updateKnight(dt, x, z);
+      if (phase === 'duel') {
+        const previousIntent = opponent.intent;
+        opponent.update(dt, player);
+        if (opponent.intent !== previousIntent) publish();
+      }
+
+      slash.update(action === 'swing' ? actionTime : -1, player);
+      wake.update(player, action === 'dash', actionTime / DASH.duration);
+      updateShadows();
     },
   };
 }

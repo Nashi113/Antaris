@@ -77,3 +77,114 @@ export function createSlashEffect(scene) {
     },
   };
 }
+
+export function createAttackWarning(scene, { reach, halfAngle }) {
+  function sector(innerRadius, outerRadius, color) {
+    const points = [];
+    const indices = [];
+    for (let i = 0; i <= 28; i++) {
+      const angle = halfAngle * (2 * i / 28 - 1);
+      for (const radius of [innerRadius, outerRadius]) {
+        points.push(Math.sin(angle) * radius, 0, Math.cos(angle) * radius);
+      }
+      const k = 2 * i;
+      if (i < 28) indices.push(k, k + 1, k + 3, k, k + 3, k + 2);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
+    geometry.setIndex(indices);
+    return new Mesh(geometry, new MeshBasicMaterial({
+      color, side: DoubleSide, transparent: true, depthWrite: false, toneMapped: false,
+    }));
+  }
+
+  const fill = sector(0, reach, '#d94732');
+  const rim = sector(reach - 0.09, reach, '#ff8650');
+  scene.add(fill, rim);
+  fill.visible = rim.visible = false;
+
+  return {
+    hide() {
+      fill.visible = rim.visible = false;
+    },
+
+    show(actor, charge) {
+      fill.visible = rim.visible = true;
+      for (const mesh of [fill, rim]) {
+        mesh.position.set(actor.position.x, 0.04, actor.position.z);
+        mesh.rotation.y = actor.rotation.y;
+      }
+      fill.material.opacity = 0.19 + 0.32 * charge;
+      rim.material.opacity = 0.54 + 0.38 * charge;
+    },
+  };
+}
+
+export function createDashWake(scene) {
+  const points = [];
+  for (const [x, length] of [[-0.44, 1.25], [0.01, 1.65], [0.46, 1.15]]) {
+    points.push(x - 0.085, 0.10, -0.28, x + 0.085, 0.10, -0.28, x, 0.09, -length);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
+  const material = new MeshBasicMaterial({
+    color: '#aff5f4', side: DoubleSide, transparent: true, depthWrite: false, toneMapped: false,
+  });
+  const object = new Mesh(geometry, material);
+  object.visible = false;
+  scene.add(object);
+
+  return {
+    update(actor, active, progress = 0) {
+      object.visible = active;
+      if (!active) return;
+      object.position.copy(actor.position);
+      object.rotation.y = actor.rotation.y;
+      material.opacity = 0.75 - progress * 0.25;
+    },
+  };
+}
+
+export function createHitFlash(model, tint) {
+  const copies = new Map();
+  function cloneMaterial(source) {
+    if (!source.emissive) return source;
+    if (!copies.has(source)) copies.set(source, source.clone());
+    return copies.get(source);
+  }
+
+  model.traverse((object) => {
+    if (!object.isMesh) return;
+    object.material = Array.isArray(object.material)
+      ? object.material.map(cloneMaterial)
+      : cloneMaterial(object.material);
+  });
+
+  let remaining = 0;
+
+  function reset() {
+    remaining = 0;
+    for (const [source, material] of copies) {
+      material.emissive.copy(source.emissive);
+      material.emissiveIntensity = source.emissiveIntensity;
+    }
+  }
+
+  return {
+    reset,
+
+    trigger() {
+      remaining = 0.135;
+      for (const material of copies.values()) {
+        material.emissive.set(tint);
+        material.emissiveIntensity = 0.72;
+      }
+    },
+
+    update(dt) {
+      if (remaining <= 0) return;
+      remaining -= dt;
+      if (remaining <= 0) reset();
+    },
+  };
+}
